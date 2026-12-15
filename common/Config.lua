@@ -43,6 +43,15 @@ local Config = {
             constants.CONFIG.PATH
         )
 
+        -- Automatic contract-list visibility is now mandatory, including old configs.
+        self.data.settings.autohideContractsList = true
+
+        -- Preserve the choice made with the earlier hide-only prototype.
+        if self.data.settings.hideServerCargoHud ~= nil then
+            self.data.settings.customCargoHud = self.data.settings.hideServerCargoHud == true
+            self.data.settings.hideServerCargoHud = nil
+        end
+
         self.save = function()
             return inicfg.save(
                 self.data, 
