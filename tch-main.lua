@@ -9,6 +9,7 @@ require "tch.common.lua-string"
 local MainWindow = require "tch.gui.windows.main"
 local SettingsWindow = require "tch.gui.windows.settings"
 local InfoWindow = require "tch.gui.windows.info"
+local CargoHudWindow = require "tch.gui.windows.cargohud"
 local Red = require "tch.gui.themes.red"
 local Palette = require "tch.gui.themes.palette"
 
@@ -37,6 +38,7 @@ local CarService = require "tch.services.carservice"
 local HttpService = require "tch.services.httpservice"
 local PointsService = require "tch.services.pointsservice"
 local Config = require "tch.common.config"
+local CargoHud = require "tch.services.cargohud"
 local Hotkeys = require "tch.common.storage.hotkeys"
 local ProfitAndLoss = require "tch.common.storage.profitandloss"
 local Array = require "tch.common.array"
@@ -71,6 +73,10 @@ local mainWindow = MainWindow.new(function(contract, loadAfterTake)
 end)
 local settingsWindow = SettingsWindow.new()
 local infoWindow = InfoWindow.new()
+local cargoHudWindow = CargoHudWindow.new(
+    function() return settingsWindow.window[0] end,
+    function() return not mainWindow.hideCursor end
+)
 local markSound = Sound.new("mark.wav", 0.8)
 local tickSound = Sound.new("tick.wav", 5)
 
@@ -219,6 +225,8 @@ local function processQueuedMenu()
 end
 
 local function resetCargoProgress()
+    CargoHud.clearCargo()
+    CargoHud.stopUnloading()
 	lastCargoTakenAt = nil
 	isLoading = false
 	contractsService.hasUnknownActiveContract = false
@@ -244,10 +252,8 @@ local function completeRace(legalDelivery)
 	config.data.settings.sessionRaceQuantity = config.data.settings.sessionRaceQuantity + 1
 	infoWindow.information.raceQuantity.setValue(config.data.settings.sessionRaceQuantity)
 	config.save()
-	if config.data.settings.autohideContractsList then
-		mainWindow.hideCursor = true
-		mainWindow.activate()
-	end
+	mainWindow.hideCursor = true
+	mainWindow.activate()
 end
 
 local function resetContractSession()
@@ -308,6 +314,10 @@ function main()
 		local isAttached = car and carsService.hasAttachedTrailer(car)
 		if isAttached then contractsService.hasUnknownActiveContract = true end
 
+        scheduleService.create(function()
+            CargoHud.update()
+            if not mainWindow.window[0] and not CargoHud.getData() then mainWindow.hideCursor = true end
+        end, 100):run()
 		registerCommands({config=config, infoWindow=infoWindow, mainWindow=mainWindow, settingsWindow=settingsWindow, imgui=imgui, chatService=chatService, LocalMessage=LocalMessage, contractsService=contractsService, httpService=httpService, constants=constants, playerService=playerService, Message=Message})
 
 		-- Start the next user request after the previous menu closes.
@@ -360,9 +370,12 @@ function main()
 		scheduleService.create
 		(
 			function()
-				if config.data.settings.selectedScriptStatus > 0 and waitForHotkeyRelease(Hotkeys.getActive("cursor")) then
-					mainWindow.hideCursor = not mainWindow.hideCursor
-				end
+				handleWindowHotkey("cursor", function()
+                    if config.data.settings.selectedScriptStatus > 0
+                    and (mainWindow.window[0] or CargoHud.getData()) then
+                        mainWindow.hideCursor = not mainWindow.hideCursor
+                    end
+                end)
 			end,
 			40
 		):run()
@@ -659,6 +672,28 @@ local function handleContractDialog(id, title, text)
 	end
 end
 
+function sampev.onShowTextDraw(id, data)
+    return CargoHud.onShow(id, data)
+end
+
+function sampev.onConnectionClosed()
+    CargoHud.disconnect()
+end
+
+function sampev.onConnectionLost()
+    CargoHud.disconnect()
+end
+function sampev.onTextDrawSetString(id, text)
+    CargoHud.onSetString(id, text)
+end
+
+function sampev.onTextDrawHide(id)
+    CargoHud.onHide(id)
+end
+
+addEventHandler("onScriptTerminate", function(script)
+    if script == thisScript() and isSampAvailable() then CargoHud.restore() end
+end)
 function sampev.onShowDialog(id, style, title, button1, button2, text)
 	if config.data.settings.selectedScriptStatus > 0 then
 		if handleContractDialog(id, title, text) == false then return false end
@@ -714,10 +749,8 @@ local function clearCanceledContract(operation)
 	clearRace()
 
 	if recover then recoveringLoadingPoint = requestMenu("search", nil, nil, false, 3000) end
-	if config.data.settings.autohideContractsList then
-		mainWindow.hideCursor = true
-		mainWindow.activate()
-	end
+	mainWindow.hideCursor = true
+	mainWindow.activate()
 end
 
 local function isNoActiveContractMessage(text)
@@ -755,10 +788,8 @@ function sampev.onServerMessage(color, text)
 
 			local message = LocalMessage.new(" {FFFFFF}У вас уже есть {ed5a5a}активный {FFFFFF}контракт. Откройте главное меню {ed5a5a}(( /tmenu )){FFFFFF}, если нужно отменить его")
 			chatService.send(message)
-			if config.data.settings.autohideContractsList then
-				mainWindow.hideCursor = true
-				mainWindow.deactivate()
-			end
+			mainWindow.hideCursor = true
+			mainWindow.deactivate()
 			
 			return false
 		end
@@ -809,14 +840,13 @@ function sampev.onServerMessage(color, text)
 
 		-- Логика при получении документов на груз
 		if serverMessageService.match(text, "receive-documents") then
+			CargoHud.startCargo()
 			lastCargoTakenAt = os.time()
 			isLoading = false
-			if config.data.settings.autohideContractsList then
-				local localMessage = LocalMessage.new(" {FFFFFF}Список контрактов успешно скрыт {ed5a5a}(( /tch.list ))")
-				chatService.send(localMessage)
-				mainWindow.hideCursor = true
-				mainWindow.deactivate()
-			end
+			local localMessage = LocalMessage.new(" {FFFFFF}Список контрактов успешно скрыт {ed5a5a}(( /tch.list ))")
+			chatService.send(localMessage)
+			mainWindow.hideCursor = true
+			mainWindow.deactivate()
 
 			httpService.notifyIfUpdateAvailable()
 		end
@@ -831,12 +861,14 @@ function sampev.onServerMessage(color, text)
 			local time = minutes * 60 + seconds
 			local text = string.format(" {FFFFFF}Авторазгрузка начата! Пожалуйста, подождите {ed5a5a}%s секунд...", time)
 			unloading.time = os.time() + time
+			CargoHud.startUnloading(time)
 			local message = LocalMessage.new(text)
 			chatService.send(message)
 			return false
 		end
 
 		if config.data.settings.autounload and serverMessageService.match(text, "no-cargo-attached") then
+			CargoHud.stopUnloading()
 			return false
 		end
 
@@ -845,6 +877,7 @@ function sampev.onServerMessage(color, text)
 
 		-- Проверка на успешную загрузку нелегального груза
 		if illegalCargoDialogue.isActive and serverMessageService.match(text, "successful-loading") then
+			CargoHud.startCargo()
 			illegalCargoAvailableAt = nil
 			illegalCargoDialogue.isActive = false
 
@@ -860,12 +893,10 @@ function sampev.onServerMessage(color, text)
 			infoWindow.information.race.setValue("{32CD32}Нелегальный груз{FFFFFF}")
 			config.save()
 
-			if config.data.settings.autohideContractsList then
-				local localMessage = LocalMessage.new(" {FFFFFF}Список контрактов успешно скрыт {ed5a5a}(( /tch.list ))")
-				chatService.send(localMessage)
-				mainWindow.hideCursor = true
-				mainWindow.deactivate()
-			end
+			local localMessage = LocalMessage.new(" {FFFFFF}Список контрактов успешно скрыт {ed5a5a}(( /tch.list ))")
+			chatService.send(localMessage)
+			mainWindow.hideCursor = true
+			mainWindow.deactivate()
 		end
 			
 		local nickname, _, x, y, z = serverMessageService.match(text, "truck-driver-chat-new-message-with-coords")
@@ -923,6 +954,7 @@ function sampev.onSendExitVehicle(vehicleId, isPassenger)
 end
 
 function sampev.onInitGame()
+    CargoHud.reset()
 	resetContractSession()
 	config.data.settings.sessionExperience = 0
 	infoWindow.information.sessionExperience.setValue(Number.new(config.data.settings.sessionExperience).format(0, "", "{F2545B}"))

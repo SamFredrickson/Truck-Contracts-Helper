@@ -187,7 +187,7 @@ local Settings = {
             columns("GeneralWorkOptions")
             checkbox("autoload", "Автозагрузка фуры", "Берёт доступный контракт у точки загрузки и загружает фуру. Если контракт уже взят, начинает загрузку при подъезде к его точке.")
             checkbox("autolock", "Запирать фуру", "Автоматически запирает двери фуры, когда вы садитесь за руль.")
-            checkbox("autohideContractsList", "Скрывать список", "Автоматически скрывает список контрактов, когда вы берёте контракт.")
+            checkbox("customCargoHud", "Свой HUD груза", "Заменяет серверную панель компактной карточкой: груз, тоннаж, цена и усталость. Цвета и масштаб соответствуют теме TCH. Курсор включается назначенной клавишей курсора списка. Верхнюю строку можно перетаскивать; нажатие на усталость или таймер отправляет значение в /j.")
             checkbox("statistics", "Нижняя панель", "Показывает маршрут, таймеры и статистику внизу экрана. Состав и положение панели настраиваются в разделе «Статистика».")
             checkbox("cameraLines", "Подсветка камер", "Показывает линии зон контроля дорожных камер. Цвет и толщину линий можно настроить ниже.")
             imgui.NextColumn()
@@ -298,7 +298,7 @@ local Settings = {
                 for _, hotkey in ipairs(hotkeys) do
                     local x, y = table.unpack(hotkey.position)
                     imgui.SetCursorPosY(Scale.px(y))
-                    imgui.Text(u8(hotkey.text))
+                    imgui.Text(u8(hotkey.name == "cursor" and "Курсор списка и HUD" or hotkey.text))
                 end
             imgui.EndChild()
         end
@@ -504,11 +504,12 @@ local Settings = {
                     imgui.TextColored(Theme.color("accent"), u8("Показатели нижней панели"))
                     imgui.Spacing()
                     imgui.Text(u8("Положение панели"))
+                    local alignmentWidth = (imgui.GetContentRegionAvail().x - imgui.GetStyle().ItemSpacing.x * 2) / 3
                     for index, label in ipairs(infoAlignmentLabels) do
                         if index > 1 then imgui.SameLine() end
                         local selected = selectedInfoAlignment[0] == index - 1
                         if selected then imgui.PushStyleColor(imgui.Col.Button, Theme.color("active")) end
-                        if imgui.Button(label .. "##PanelAlignment" .. index, Scale.vec(135, 26)) then
+                        if imgui.Button(label .. "##PanelAlignment" .. index, imgui.ImVec2(alignmentWidth, Scale.px(26))) then
                             if saveSetting("infoPanelAlignment", index - 1) then selectedInfoAlignment[0] = index - 1 end
                         end
                         if selected then imgui.PopStyleColor(1) end
@@ -542,9 +543,11 @@ local Settings = {
                     checkbox("session-experience", "Опыт за сессию")
                     imgui.Columns(1)
                     imgui.Spacing()
+                    imgui.Columns(2, "PanelCommonFields", false)
                     imgui.TextColored(Theme.color("accent"), u8("Общие показатели"))
                     checkbox("total-earnings", "Общий заработок")
                     checkbox("experience-to-level", "Опыт до следующего уровня")
+                    imgui.Columns(1)
                     imgui.Spacing()
                     imgui.Separator()
                     imgui.TextColored(Theme.color("muted"), u8("Предпросмотр — текущие значения"))
