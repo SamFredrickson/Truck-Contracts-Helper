@@ -2,7 +2,7 @@
 
 Помощник дальнобойщика для Evolve Role Play: контракты, загрузка и разгрузка, маршруты и статистика в одном интерфейсе MoonLoader.
 
-**Версия: 1.16.0** · [Скачать архив](https://github.com/SamFredrickson/Truck-Contracts-Helper/releases/download/v1.16.0/tch-release-1.16.0.zip) · [История изменений](CHANGELOG.md)
+**Версия: 1.17.0** · [Скачать архив](https://github.com/SamFredrickson/Truck-Contracts-Helper/releases/download/v1.17.0/tch-release-1.17.0.zip) · [История изменений](CHANGELOG.md)
 
 ## Возможности
 
@@ -20,7 +20,7 @@
 ## Установка
 
 1. Установите зависимости, если их ещё нет в вашей сборке игры.
-2. [Скачайте tch-release-1.16.0.zip](https://github.com/SamFredrickson/Truck-Contracts-Helper/releases/download/v1.16.0/tch-release-1.16.0.zip).
+2. [Скачайте tch-release-1.17.0.zip](https://github.com/SamFredrickson/Truck-Contracts-Helper/releases/download/v1.17.0/tch-release-1.17.0.zip).
 3. Распакуйте содержимое в папку `moonloader` в каталоге игры. Файл `tch-main.lua` должен находиться прямо в `moonloader`, папка `tch` — рядом с ним.
 4. Запустите игру и откройте меню командой `/tch.menu`.
 
